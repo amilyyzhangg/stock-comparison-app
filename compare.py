@@ -4,7 +4,19 @@
 import pandas as pd
 
 from industries import find_industries, get_biggest_companies
-from stock_data import add_pe_vs_rivals, find_ticker, get_company_numbers, labels
+from stock_data import add_pe_vs_rivals, find_ticker, get_company_numbers
+from stock_data import get_price_history, get_volatility, labels
+
+
+# Show how bumpy the whole US market was, so the companies have something to be compared with
+def show_market_volatility():
+    try:
+        market = get_volatility(get_price_history("^GSPC"))      # ^GSPC is the S&P 500
+    except Exception:
+        return                                                   # nice to have, so carry on without it
+    if market is not None:
+        print(f"\nFor scale, the S&P 500 (500 big US companies) had volatility of {market[1]:.0f}%.")
+        print("Higher means a bumpier ride. It covers the past year and can change.")
 
 
 # Collect the numbers for every name, then print them as one table
@@ -32,6 +44,7 @@ def compare(names):
         for numbers in results.values():
             if "Note" in numbers:
                 print("\nNote:", numbers["Note"])
+        show_market_volatility()
         print("\nExpected growth and estimated return are rough guides based on analysts' guesses.")
         print("They often turn out wrong. They're left out when profit is expected to fall,")
         print("when growth looks too high to last, or when fewer than 5 analysts were asked.")

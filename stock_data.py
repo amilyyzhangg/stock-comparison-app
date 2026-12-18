@@ -23,7 +23,8 @@ tickers_by_name = {
 # The rows of the comparison table, in order
 labels = ["Company", "Price $", "5-year return %", "Revenue growth % a year", "Growth years",
           "Revenue $B", "EPS $", "P/E", "P/E vs rivals %", "12 months to",
-          "Expected EPS growth %", "Analysts", "PEG", "Dividend %", "Estimated return % a year"]
+          "Expected EPS growth %", "Analysts", "PEG", "Dividend %", "Estimated return % a year",
+          "Typical daily move %", "Volatility % a year"]
 
 # One-time profits we found in company reports that Yahoo doesn't separate out.
 # "quarter" is when it happened, so the note disappears once that quarter is over a year old.
@@ -58,6 +59,15 @@ def find_ticker(text):
 # Daily closing prices, oldest first. Adjusted for dividends and stock splits.
 def get_price_history(ticker, period="5y"):
     return yf.Ticker(ticker).history(period=period)["Close"].dropna()
+
+
+# How bumpy the last year was. Gives the typical daily move and the yearly volatility, in %.
+def get_volatility(prices):
+    daily_changes = prices.pct_change().dropna().tail(252)   # about 252 trading days in a year
+    if len(daily_changes) < 240:                             # listed for less than a year
+        return None
+    daily = daily_changes.std() * 100                        # std = standard deviation
+    return daily, daily * 252 ** 0.5                         # ** 0.5 means "square root"
 
 
 # How many US dollars one unit of another currency is worth today
@@ -226,6 +236,11 @@ def get_company_numbers(ticker):
     days_of_history = (prices.index[-1] - prices.index[0]).days
     if days_of_history > 1800:
         numbers["5-year return %"] = round((price / prices.iloc[0] - 1) * 100, 1)
+
+    volatility = get_volatility(prices)
+    if volatility is not None:
+        numbers["Typical daily move %"] = round(volatility[0], 1)
+        numbers["Volatility % a year"] = round(volatility[1])
 
     # Growth is worked out in the company's own currency, so exchange rates don't distort it
     revenue_growth = get_revenue_growth(company.income_stmt)

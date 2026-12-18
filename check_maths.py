@@ -4,7 +4,7 @@
 import pandas as pd
 
 from stock_data import add_pe_vs_rivals, get_cagr, get_expected_growth, get_last_4_quarters
-from stock_data import get_ongoing_eps, is_usable, roughly_agree
+from stock_data import get_ongoing_eps, get_volatility, is_usable, roughly_agree
 
 # 100 growing 10% a year for 3 years is 133.1
 assert round(get_cagr(start=100, end=133.1, years=3), 4) == 0.10
@@ -38,5 +38,13 @@ add_pe_vs_rivals(companies)
 assert companies["A"]["P/E vs rivals %"] == 100 and "P/E vs rivals %" not in companies["D"]
 
 assert roughly_agree(100, 110) and not roughly_agree(100, 500)
+
+# A price that never moves has no volatility. One that swings 1% up and down has about 16% a year.
+assert get_volatility(pd.Series([50.0] * 300)) == (0, 0)
+swings = [100.0]
+for day in range(300):
+    swings.append(swings[-1] * (1.01 if day % 2 == 0 else 0.99))
+assert round(get_volatility(pd.Series(swings))[1]) == 16
+assert get_volatility(pd.Series([50.0] * 100)) is None       # not enough history
 
 print("All maths checks passed.")
