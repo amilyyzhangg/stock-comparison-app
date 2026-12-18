@@ -14,6 +14,7 @@ I had a hard time getting started with stocks because there's so much jargon. A 
 - See how each P/E compares with the other companies, plus PEG (P/E compared with expected growth) and a rough estimated return
 - See how risky each stock has been: how bumpy the past year was, and its worst drop in 5 years
 - Get a scorecard from 0 to 100 that ranks the companies, with the weights shown
+- Read a short plain-English summary written by AI (Claude), which is checked for numbers that don't match the data
 - Numbers that are missing or don't look right show as "not available" instead of a guess
 
 Right now it runs in the terminal. Here's part of the result for Nike, Adidas and Lululemon on December 17, 2026:
@@ -39,6 +40,12 @@ You need Python 3.11 or newer.
 ```bash
 pip install -r requirements.txt
 python compare.py
+```
+
+The AI summary is optional. To turn it on, put your own Claude API key in `.streamlit/secrets.toml`:
+
+```toml
+ANTHROPIC_API_KEY = "your-key"
 ```
 
 ## Good to know

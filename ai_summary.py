@@ -22,12 +22,15 @@ Rules:
 - Explain any finance word the first time you use it.
 - Don't tell the reader to buy, sell or hold anything. Don't predict prices.
 - If the top scores are within 5 points of each other, call it close.
+- Expected growth and estimated return are analysts' guesses, so call them that.
+- A low P/E isn't a strength on its own when profit is expected to fall. Say it can be a warning.
+- If a company has a Note, mention it in a few words.
+- Say "fell 5%", not "grew -5%".
 
-Write under 200 words, with no headings or tables:
+Write under 200 words in short plain paragraphs, with no headings, bold, lists or tables:
 1. One sentence on the main difference between the companies.
 2. One or two sentences on each company: a strength and a worry.
-3. One thing these numbers can't tell you.
-End with: Educational only, not financial advice."""
+3. One thing these numbers can't tell you."""
 
 
 # Turn the table and scorecard into plain text the AI can read
@@ -47,6 +50,7 @@ def write_facts(results, scorecard, no_data):
                 lines.append(f"- {part} score out of 100: {score:.0f}")
         lines.append("")
     lines.append("Scores only compare these companies with each other.")
+    lines.append("5-year return includes dividends, so it isn't the same as the price change.")
     lines.append("A high Risk score means a calmer stock. A high Valuation score means a cheaper one.")
     return "\n".join(lines)
 
