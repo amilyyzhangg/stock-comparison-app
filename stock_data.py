@@ -17,7 +17,8 @@ tickers_by_name = {
 }
 
 # The rows of the comparison table, in order
-labels = ["Company", "Price $", "5-year return %", "Revenue $B", "EPS $", "P/E", "12 months to"]
+labels = ["Company", "Price $", "5-year return %", "Revenue growth % a year", "Growth years",
+          "Revenue $B", "EPS $", "P/E", "12 months to"]
 
 # Yahoo's codes for US stock markets, so we pick listings priced in dollars
 us_markets = ["NYQ", "NMS", "NGM", "NCM", "ASE", "OQX", "OQB", "PNK"]
@@ -63,6 +64,25 @@ def get_last_4_quarters(statement):
     return quarters
 
 
+# CAGR: the steady yearly growth rate that turns the start value into the end value
+def get_cagr(start, end, years):
+    return (end / start) ** (1 / years) - 1
+
+
+# Yearly revenue growth over the last 3 years, plus the years it covers
+def get_revenue_growth(statement):
+    if "Total Revenue" not in statement.index:
+        return None
+    revenue = statement.loc["Total Revenue"].dropna()      # one value per year, newest first
+    if len(revenue) < 4:                                   # 3 years of growth needs 4 yearly values
+        return None
+    end_date, start_date = revenue.index[0], revenue.index[3]
+    if end_date.year - start_date.year != 3 or revenue.iloc[3] <= 0:
+        return None
+    growth = get_cagr(start=revenue.iloc[3], end=revenue.iloc[0], years=3)
+    return growth, f"{start_date:%b %Y} to {end_date:%b %Y}"
+
+
 # Collect one company's numbers in a dictionary: label -> value
 def get_company_numbers(ticker):
     prices = get_price_history(ticker)
@@ -85,6 +105,12 @@ def get_company_numbers(ticker):
     days_of_history = (prices.index[-1] - prices.index[0]).days
     if days_of_history > 1800:
         numbers["5-year return %"] = round((price / prices.iloc[0] - 1) * 100, 1)
+
+    # Growth is worked out in the company's own currency, so exchange rates don't distort it
+    growth = get_revenue_growth(company.income_stmt)
+    if growth is not None:
+        numbers["Revenue growth % a year"] = round(growth[0] * 100, 1)
+        numbers["Growth years"] = growth[1]
 
     quarters = get_last_4_quarters(company.quarterly_income_stmt)
     currency = info.get("financialCurrency")
