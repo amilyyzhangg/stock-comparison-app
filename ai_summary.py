@@ -1,9 +1,16 @@
-# Day 15: get ready to ask an AI for a plain-English summary of the comparison
-# This file doesn't contact any AI yet. It writes the request and checks the answer.
+# Day 15: ask an AI (Claude) for a plain-English summary of the comparison
+# It sends only the numbers we worked out, then checks the numbers in the answer.
 
 import re
+import tomllib
+from pathlib import Path
+
+import anthropic
 
 from stock_data import labels
+
+MODEL = "claude-haiku-5-5"        # Claude's cheapest model: well under 1 cent a summary
+KEY_FILE = Path(__file__).parent / ".streamlit" / "secrets.toml"      # private, never on GitHub
 
 # The rules the AI must follow every time
 instructions = """You explain stock comparisons to complete beginners, like a friendly, honest friend.
@@ -62,3 +69,51 @@ def find_made_up_numbers(summary, facts):
         if not any(abs(float(number) - fact) <= allowed_gap for fact in real):
             made_up.append(number)
     return made_up
+
+
+# Read the private key from its file. None means it hasn't been added yet.
+def get_key():
+    try:
+        key = tomllib.loads(KEY_FILE.read_text()).get("ANTHROPIC_API_KEY", "").strip()
+    except (OSError, tomllib.TOMLDecodeError):
+        return None
+    return key if key.startswith("sk-ant-") else None
+
+
+# Send one request to Claude and give back its text. None means it didn't finish an answer.
+def ask_claude(client, facts):
+    response = client.messages.create(
+        model=MODEL,
+        max_tokens=4000,                                           # the most it can write, to limit cost
+        system=instructions,
+        messages=[{"role": "user", "content": facts}],
+    )
+    if response.stop_reason != "end_turn":                         # it declined, or ran out of room
+        return None
+    text = "".join(block.text for block in response.content if block.type == "text")
+    return text.strip() or None
+
+
+# Gives (summary, problem). One of them is always None.
+def get_summary(results, scorecard, no_data, client=None):
+    if client is None:
+        key = get_key()
+        if key is None:
+            return None, "no AI key has been added yet."
+        client = anthropic.Anthropic(api_key=key, timeout=60)
+
+    facts = write_facts(results, scorecard, no_data)
+    try:
+        for attempt in range(2):                                   # if a number looks wrong, try once more
+            summary = ask_claude(client, facts)
+            if summary and not find_made_up_numbers(summary, facts):
+                return summary, None
+    except anthropic.AuthenticationError:
+        return None, "the AI key isn't working."
+    except anthropic.RateLimitError:
+        return None, "the AI is busy or has reached its limit. Try again later."
+    except anthropic.APIConnectionError:
+        return None, "couldn't reach the AI. Check your internet."
+    except anthropic.APIError:                                     # for example, the credit has run out
+        return None, "the AI had a problem, or its credit has run out."
+    return None, "the AI's answer didn't pass our number check, so we left it out."

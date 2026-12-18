@@ -1,9 +1,11 @@
 # Checks the app's maths using made-up numbers with known answers. No internet needed.
 # If a result is wrong, "assert" stops the script and shows which line failed.
 
+from types import SimpleNamespace
+
 import pandas as pd
 
-from ai_summary import find_made_up_numbers, write_facts
+from ai_summary import find_made_up_numbers, get_summary, write_facts
 from scorecard import get_scorecard, score_against_others, weights
 from stock_data import add_pe_vs_rivals, get_cagr, get_expected_growth, get_last_4_quarters
 from stock_data import get_ongoing_eps, get_volatility, get_worst_drop, is_usable, roughly_agree
@@ -83,5 +85,21 @@ assert "- Return score: not enough data" in facts and "77.7" not in facts
 # Real and rounded numbers pass. Invented ones are caught.
 assert find_made_up_numbers("Sales fell 3.2% to about $46 billion. Beta grew 11.", facts) == []
 assert find_made_up_numbers("Sales were $1,200 billion, up 8.5%.", facts) == ["1200", "8.5"]
+
+
+# A pretend AI that gives the answers we choose, so testing is free
+def pretend_ai(*answers, stop_reason="end_turn"):
+    answers = list(answers)
+    def create(**request):
+        block = SimpleNamespace(type="text", text=answers.pop(0))
+        return SimpleNamespace(stop_reason=stop_reason, content=[block])
+    return SimpleNamespace(messages=SimpleNamespace(create=create))
+
+# Good answers are kept. A made-up number gets one more try, then the summary is left out.
+good, bad = "Alpha's sales fell 3.2%.", "Alpha's sales rose 987%."
+assert get_summary(companies, scorecard, no_data, pretend_ai(good)) == (good, None)
+assert get_summary(companies, scorecard, no_data, pretend_ai(bad, good)) == (good, None)
+assert get_summary(companies, scorecard, no_data, pretend_ai(bad, bad))[0] is None
+assert get_summary(companies, scorecard, no_data, pretend_ai("", "", stop_reason="refusal"))[0] is None
 
 print("All maths checks passed.")

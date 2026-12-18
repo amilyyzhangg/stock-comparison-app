@@ -3,6 +3,7 @@
 
 import pandas as pd
 
+from ai_summary import get_summary
 from industries import find_industries, get_biggest_companies
 from scorecard import get_scorecard, weights
 from stock_data import add_pe_vs_rivals, find_ticker, get_company_numbers
@@ -31,6 +32,17 @@ def show_scorecard(results):
     if no_data:
         print("Not enough data, so given a neutral 50:", ", ".join(no_data))
     print("A high score means better numbers than the others here. It isn't a reason to buy by itself.")
+    return scorecard, no_data
+
+
+# Print the AI's plain-English summary. Everything else still works without it.
+def show_summary(results, scorecard, no_data):
+    summary, problem = get_summary(results, scorecard, no_data)
+    if problem:
+        print("\nNo AI summary this time:", problem)
+    else:
+        print("\nIn plain English (written by AI, so it can make mistakes):")
+        print(summary)
 
 
 # Collect the numbers for every name, then print them as one table
@@ -59,7 +71,8 @@ def compare(names):
             if "Note" in numbers:
                 print("\nNote:", numbers["Note"])
         show_market_volatility()
-        show_scorecard(results)
+        scorecard, no_data = show_scorecard(results)
+        show_summary(results, scorecard, no_data)
         print("\nExpected growth and estimated return are rough guides based on analysts' guesses.")
         print("They often turn out wrong. They're left out when profit is expected to fall,")
         print("when growth looks too high to last, or when fewer than 5 analysts were asked.")
