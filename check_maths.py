@@ -3,6 +3,7 @@
 
 import pandas as pd
 
+from scorecard import get_scorecard, score_against_others, weights
 from stock_data import add_pe_vs_rivals, get_cagr, get_expected_growth, get_last_4_quarters
 from stock_data import get_ongoing_eps, get_volatility, get_worst_drop, is_usable, roughly_agree
 
@@ -51,5 +52,21 @@ assert get_volatility(pd.Series([50.0] * 100)) is None       # not enough histor
 days = pd.to_datetime(["2025-01-02", "2025-02-03", "2025-03-03", "2025-04-01", "2025-05-01"])
 drop, when = get_worst_drop(pd.Series([100.0, 90, 200, 80, 210], index=days))
 assert round(drop) == -60 and when == "Mar 2025 to Apr 2025"
+
+# Best gets 100, worst gets 0, ties share the points
+assert score_against_others({"A": 5, "B": 10, "C": 20}, True) == {"A": 0, "B": 50, "C": 100}
+assert score_against_others({"A": 5, "B": 10, "C": 20}, False) == {"A": 100, "B": 50, "C": 0}
+assert score_against_others({"A": 5, "B": 5}, True) == {"A": 50, "B": 50}
+assert score_against_others({"A": float("inf"), "B": float("inf")}, False) == {"A": 0, "B": 0}
+
+# A wins everything except return, where neither has data: 30 + 30 + 25 + half of 15 = 92.5
+assert sum(weights.values()) == 100
+companies = {
+    "A": {"Revenue growth % a year": 9, "EPS $": 2, "Usual P/E": 10, "Volatility % a year": 20},
+    "B": {"Revenue growth % a year": 1, "EPS $": -2, "Volatility % a year": 60},      # losing money
+}
+scorecard, no_data = get_scorecard(companies)
+assert scorecard["A"]["Total"] == 92.5 and scorecard["B"]["Total"] == 7.5
+assert no_data == ["A Return", "B Return"]
 
 print("All maths checks passed.")

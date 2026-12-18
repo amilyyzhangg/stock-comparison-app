@@ -13,6 +13,7 @@ I had a hard time getting started with stocks because there's so much jargon. A 
 - See price, 5-year return, 3-year revenue growth, revenue, EPS (profit per share) and P/E (what investors pay for $1 of yearly profit)
 - See how each P/E compares with the other companies, plus PEG (P/E compared with expected growth) and a rough estimated return
 - See how risky each stock has been: how bumpy the past year was, and its worst drop in 5 years
+- Get a scorecard from 0 to 100 that ranks the companies, with the weights shown
 - Numbers that are missing or don't look right show as "not available" instead of a guess
 
 Right now it runs in the terminal. Here's part of the result for Nike, Adidas and Lululemon on December 17, 2026:
@@ -28,7 +29,7 @@ P/E              16.4    17.0     8.1
 
 - A phone-friendly web page with charts
 - Every number explained in plain English
-- A scorecard that combines the numbers
+- Sliders for how much risk you're comfortable with and how long you'd hold a stock
 - Later: a watchlist that shows how political news and other outside events may be affecting a stock's price
 
 ## Run it yourself

@@ -4,6 +4,7 @@
 import pandas as pd
 
 from industries import find_industries, get_biggest_companies
+from scorecard import get_scorecard, weights
 from stock_data import add_pe_vs_rivals, find_ticker, get_company_numbers
 from stock_data import get_price_history, get_volatility, labels
 
@@ -18,6 +19,18 @@ def show_market_volatility():
         print(f"\nFor scale, the S&P 500 (500 big US companies) had volatility of {market[1]:.0f}%.")
         print("Higher means a bumpier ride. It covers the past year and can change.")
         print("Volatility and worst drop describe the past. Future risk can be different.")
+
+
+# Print the scores, highest first, with the weights shown
+def show_scorecard(results):
+    scorecard, no_data = get_scorecard(results)
+    table = pd.DataFrame(scorecard).T.sort_values("Total", ascending=False)
+    table = table.rename(columns={part: f"{part} ({weight}%)" for part, weight in weights.items()})
+    print("\nScorecard (0 to 100, compared only with each other):")
+    print(table.round().astype(int).to_string())
+    if no_data:
+        print("Not enough data, so given a neutral 50:", ", ".join(no_data))
+    print("A high score means better numbers than the others here. It isn't a reason to buy by itself.")
 
 
 # Collect the numbers for every name, then print them as one table
@@ -46,6 +59,7 @@ def compare(names):
             if "Note" in numbers:
                 print("\nNote:", numbers["Note"])
         show_market_volatility()
+        show_scorecard(results)
         print("\nExpected growth and estimated return are rough guides based on analysts' guesses.")
         print("They often turn out wrong. They're left out when profit is expected to fall,")
         print("when growth looks too high to last, or when fewer than 5 analysts were asked.")
