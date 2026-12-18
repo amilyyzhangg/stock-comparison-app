@@ -27,11 +27,14 @@ def compare(names):
     else:
         add_pe_vs_rivals(results)
         print()
-        print(pd.DataFrame(results).reindex(labels).fillna("not available").to_string())
+        print(pd.DataFrame(results).reindex(labels).astype(object).fillna("not available").to_string())
         for numbers in results.values():
             if "Note" in numbers:
                 print("\nNote:", numbers["Note"])
-        print("\nEducational only, not financial advice.")
+        print("\nExpected growth and estimated return are rough guides based on analysts' guesses.")
+        print("They often turn out wrong. They're left out when profit is expected to fall,")
+        print("when growth looks too high to last, or when fewer than 5 analysts were asked.")
+        print("Educational only, not financial advice.")
 
 
 # One thing typed means an industry: find its biggest companies and compare them

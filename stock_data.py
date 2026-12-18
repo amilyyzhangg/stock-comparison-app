@@ -19,7 +19,8 @@ tickers_by_name = {
 
 # The rows of the comparison table, in order
 labels = ["Company", "Price $", "5-year return %", "Revenue growth % a year", "Growth years",
-          "Revenue $B", "EPS $", "P/E", "P/E vs rivals %", "12 months to"]
+          "Revenue $B", "EPS $", "P/E", "P/E vs rivals %", "12 months to",
+          "Expected EPS growth %", "Analysts", "PEG", "Dividend %", "Estimated return % a year"]
 
 # One-time profits we found in company reports that Yahoo doesn't separate out.
 # "quarter" is when it happened, so the note disappears once that quarter is over a year old.
@@ -103,16 +104,43 @@ def get_ongoing_eps(statement, quarters):
     return eps * ongoing_share
 
 
-# If a one-time profit is inside the 12 months we used, explain how it changes the P/E
-def get_one_time_note(ticker, price, eps, quarters):
+# The one-time profit per share inside the 12 months we used (0 if there is none)
+def get_one_time_eps(ticker, quarters):
     item = one_time_profits.get(ticker)
     if item is None or item["quarter"] not in [str(date.date()) for date in quarters.columns]:
+        return 0
+    return item["eps"]
+
+
+# What analysts expect: EPS growth from this financial year to the next, and how many were asked
+def get_expected_growth(forecasts):
+    if forecasts.empty or not {"0y", "+1y"}.issubset(forecasts.index):
+        return None                        # nobody has published a forecast
+    this_year, next_year = forecasts.loc["0y"], forecasts.loc["+1y"]
+    for year in [this_year, next_year]:
+        # Yahoo's average is sometimes outside its own low-to-high range. Don't trust it then.
+        if not year["low"] <= year["avg"] <= year["high"] or not year["numberOfAnalysts"] > 0:
+            return None
+    if this_year["avg"] <= 0:              # growth from a loss has no useful meaning
         return None
-    eps_without = eps - item["eps"]
-    if eps_without <= 0:
-        return None
-    return (f"{ticker}'s EPS includes a one-time ${item['eps']} from {item['reason']}. "
-            f"Without it, its P/E would be about {price / eps_without:.1f}.")
+    growth = (next_year["avg"] / this_year["avg"] - 1) * 100
+    return growth, int(next_year["numberOfAnalysts"])
+
+
+# One year's forecast only makes a useful guide if profit is expected to grow,
+# by an amount that could keep going, and enough analysts were asked.
+def is_usable(growth, analysts):
+    return 0 < growth <= 20 and analysts >= 5
+
+
+# PEG: the P/E divided by expected growth
+def get_peg(pe, growth):
+    return pe / growth
+
+
+# A rough guide, not a forecast: the dividend plus expected profit growth
+def get_estimated_return(dividend, growth):
+    return dividend + growth
 
 
 # Compare each P/E with the middle P/E (the median) of the other companies
@@ -141,6 +169,7 @@ def get_company_numbers(ticker):
         return None
 
     price = prices.iloc[-1]
+    usual_pe = None
     numbers = {}
     numbers["Company"] = info.get("shortName", ticker)
     numbers["Price $"] = round(price, 2)
@@ -151,10 +180,10 @@ def get_company_numbers(ticker):
         numbers["5-year return %"] = round((price / prices.iloc[0] - 1) * 100, 1)
 
     # Growth is worked out in the company's own currency, so exchange rates don't distort it
-    growth = get_revenue_growth(company.income_stmt)
-    if growth is not None:
-        numbers["Revenue growth % a year"] = round(growth[0] * 100, 1)
-        numbers["Growth years"] = growth[1]
+    revenue_growth = get_revenue_growth(company.income_stmt)
+    if revenue_growth is not None:
+        numbers["Revenue growth % a year"] = round(revenue_growth[0] * 100, 1)
+        numbers["Growth years"] = revenue_growth[1]
 
     statement = company.quarterly_income_stmt
     quarters = get_last_4_quarters(statement)
@@ -168,7 +197,26 @@ def get_company_numbers(ticker):
         if eps > 0:                                # no P/E for a company losing money
             numbers["P/E"] = round(price / eps, 1)
         numbers["12 months to"] = str(quarters.columns[0].date())
-        note = get_one_time_note(ticker, price, eps, quarters)
-        if note is not None:
-            numbers["Note"] = note
+
+        # Leave out any one-time profit before working out the PEG
+        one_time = get_one_time_eps(ticker, quarters)
+        usual_eps = eps - one_time
+        if one_time > 0 and usual_eps > 0:
+            reason = one_time_profits[ticker]["reason"]
+            numbers["Note"] = (f"{ticker}'s EPS includes a one-time ${one_time} from {reason}. "
+                               f"Without it, its P/E would be about {price / usual_eps:.1f}.")
+        if usual_eps > 0:
+            usual_pe = price / usual_eps
+
+    dividend = info.get("dividendYield") or 0              # already a percentage
+    numbers["Dividend %"] = round(dividend, 1)
+    expected = get_expected_growth(company.earnings_estimate)
+    if expected is not None:
+        growth, analysts = expected
+        numbers["Expected EPS growth %"] = round(growth, 1)
+        numbers["Analysts"] = analysts
+        if is_usable(growth, analysts):
+            numbers["Estimated return % a year"] = round(get_estimated_return(dividend, growth), 1)
+            if usual_pe is not None:
+                numbers["PEG"] = round(get_peg(usual_pe, growth), 1)
     return numbers
