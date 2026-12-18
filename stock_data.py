@@ -2,6 +2,7 @@
 # The other files borrow from here, so a fix in this file fixes them all.
 
 import logging
+from statistics import median
 
 import yfinance as yf
 
@@ -18,7 +19,13 @@ tickers_by_name = {
 
 # The rows of the comparison table, in order
 labels = ["Company", "Price $", "5-year return %", "Revenue growth % a year", "Growth years",
-          "Revenue $B", "EPS $", "P/E", "12 months to"]
+          "Revenue $B", "EPS $", "P/E", "P/E vs rivals %", "12 months to"]
+
+# One-time profits we found in company reports that Yahoo doesn't separate out.
+# "quarter" is when it happened, so the note disappears once that quarter is over a year old.
+one_time_profits = {
+    "NKE": {"quarter": "2026-05-31", "eps": 0.52, "reason": "an expected refund of US tariffs"},
+}
 
 # Yahoo's codes for US stock markets, so we pick listings priced in dollars
 us_markets = ["NYQ", "NMS", "NGM", "NCM", "ASE", "OQX", "OQB", "PNK"]
@@ -83,6 +90,43 @@ def get_revenue_growth(statement):
     return growth, f"{start_date:%b %Y} to {end_date:%b %Y}"
 
 
+# Earnings per share from the ongoing business only.
+# Takes out businesses the company has sold or split off ("discontinued operations").
+def get_ongoing_eps(statement, quarters):
+    eps = quarters.loc["Diluted EPS"]
+    lines = ["Net Income Common Stockholders", "Net Income Discontinuous Operations"]
+    if not set(lines).issubset(statement.index):
+        return eps
+    profit = statement.loc[lines[0], quarters.columns]
+    discontinued = statement.loc[lines[1], quarters.columns].fillna(0)
+    ongoing_share = ((profit - discontinued) / profit).fillna(1)   # 1 means nothing to take out
+    return eps * ongoing_share
+
+
+# If a one-time profit is inside the 12 months we used, explain how it changes the P/E
+def get_one_time_note(ticker, price, eps, quarters):
+    item = one_time_profits.get(ticker)
+    if item is None or item["quarter"] not in [str(date.date()) for date in quarters.columns]:
+        return None
+    eps_without = eps - item["eps"]
+    if eps_without <= 0:
+        return None
+    return (f"{ticker}'s EPS includes a one-time ${item['eps']} from {item['reason']}. "
+            f"Without it, its P/E would be about {price / eps_without:.1f}.")
+
+
+# Compare each P/E with the middle P/E (the median) of the other companies
+def add_pe_vs_rivals(results):
+    for ticker, numbers in results.items():
+        rival_pes = []
+        for other, other_numbers in results.items():
+            if other != ticker and "P/E" in other_numbers:
+                rival_pes.append(other_numbers["P/E"])
+        if "P/E" in numbers and rival_pes:
+            middle = median(rival_pes)
+            numbers["P/E vs rivals %"] = round((numbers["P/E"] / middle - 1) * 100)
+
+
 # Collect one company's numbers in a dictionary: label -> value
 def get_company_numbers(ticker):
     prices = get_price_history(ticker)
@@ -112,15 +156,19 @@ def get_company_numbers(ticker):
         numbers["Revenue growth % a year"] = round(growth[0] * 100, 1)
         numbers["Growth years"] = growth[1]
 
-    quarters = get_last_4_quarters(company.quarterly_income_stmt)
+    statement = company.quarterly_income_stmt
+    quarters = get_last_4_quarters(statement)
     currency = info.get("financialCurrency")
     if quarters is not None and currency:
         rate = get_dollar_rate(currency)
         revenue = quarters.loc["Total Revenue"].sum() * rate
-        eps = quarters.loc["Diluted EPS"].sum() * rate
+        eps = get_ongoing_eps(statement, quarters).sum() * rate
         numbers["Revenue $B"] = round(revenue / 1_000_000_000, 2)
         numbers["EPS $"] = round(eps, 2)
         if eps > 0:                                # no P/E for a company losing money
             numbers["P/E"] = round(price / eps, 1)
         numbers["12 months to"] = str(quarters.columns[0].date())
+        note = get_one_time_note(ticker, price, eps, quarters)
+        if note is not None:
+            numbers["Note"] = note
     return numbers

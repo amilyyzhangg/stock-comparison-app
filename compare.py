@@ -4,7 +4,7 @@
 import pandas as pd
 
 from industries import find_industries, get_biggest_companies
-from stock_data import find_ticker, get_company_numbers, labels
+from stock_data import add_pe_vs_rivals, find_ticker, get_company_numbers, labels
 
 
 # Collect the numbers for every name, then print them as one table
@@ -25,8 +25,12 @@ def compare(names):
     if len(results) < 2:
         print("Not enough companies to compare. Please try again.")
     else:
+        add_pe_vs_rivals(results)
         print()
         print(pd.DataFrame(results).reindex(labels).fillna("not available").to_string())
+        for numbers in results.values():
+            if "Note" in numbers:
+                print("\nNote:", numbers["Note"])
         print("\nEducational only, not financial advice.")
 
 
