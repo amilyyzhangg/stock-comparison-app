@@ -1,0 +1,60 @@
+# Compare 2 to 5 companies side by side, or the biggest companies in one industry
+# Educational only, not financial advice.
+
+import pandas as pd
+
+from industries import find_industries, get_biggest_companies
+from stock_data import find_ticker, get_company_numbers, labels
+
+
+# Collect the numbers for every name, then print them as one table
+def compare(names):
+    results = {}
+    for name in names:
+        try:
+            ticker = find_ticker(name)
+            if ticker is None:
+                print(f"Skipping {name}: no US-listed company found with that name.")
+            elif ticker not in results:
+                numbers = get_company_numbers(ticker)
+                if numbers is not None:
+                    results[ticker] = numbers
+        except Exception:      # for example, the internet drops out
+            print(f"Skipping {name}: couldn't get its data. Check your internet and try again.")
+
+    if len(results) < 2:
+        print("Not enough companies to compare. Please try again.")
+    else:
+        print()
+        print(pd.DataFrame(results).reindex(labels).fillna("not available").to_string())
+        print("\nEducational only, not financial advice.")
+
+
+# One thing typed means an industry: find its biggest companies and compare them
+def compare_industry(text):
+    industries = find_industries(text)
+    if len(industries) == 0:
+        print(f"No industry found for '{text}'. Try another word, or type 2 to 5 companies.")
+    elif len(industries) > 1:
+        print("Which one do you mean? Type one of these next time:")
+        for industry in industries:
+            print(" -", industry)
+    else:
+        print(f"Biggest US-listed companies in {industries[0]}:")
+        try:
+            tickers = get_biggest_companies(industries[0])
+        except Exception:
+            print("Couldn't search. Check your internet and try again.")
+            return
+        compare(tickers)
+
+
+answer = input("Type 2 to 5 companies separated by commas, or one industry: ")
+names = [name.strip() for name in answer.split(",") if name.strip()]
+
+if len(names) == 0 or len(names) > 5:
+    print("Please type 2 to 5 companies, or one industry.")
+elif len(names) == 1:
+    compare_industry(names[0])
+else:
+    compare(names)

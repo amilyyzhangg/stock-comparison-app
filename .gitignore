@@ -1,0 +1,9 @@
+# Files that stay on this Mac and never go to GitHub
+venv/
+__pycache__/
+.DS_Store
+price_history.csv
+
+# Passwords and API keys (needed from Day 15)
+.streamlit/secrets.toml
+.env
