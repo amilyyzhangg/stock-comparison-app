@@ -241,6 +241,8 @@ def get_company_numbers(ticker):
     numbers = {}
     numbers["Company"] = info.get("shortName", ticker)
     numbers["Price $"] = round(price, 2)
+    # Yahoo writes the same industry two ways: "Banks - Regional" and "Banks—Regional"
+    numbers["Industry"] = (info.get("industry") or "").replace(" - ", "—")
 
     # Only show 5-year numbers if the stock has about 5 years of prices
     days_of_history = (prices.index[-1] - prices.index[0]).days

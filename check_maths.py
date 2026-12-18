@@ -5,7 +5,8 @@ from types import SimpleNamespace
 
 import pandas as pd
 
-from ai_summary import find_made_up_numbers, get_summary, write_facts
+from ai_summary import find_made_up_numbers, find_product_industry, get_summary, write_facts
+from fit import explain, get_fit_weights, get_top_match
 from scorecard import get_scorecard, score_against_others, weights
 from stock_data import add_pe_vs_rivals, get_cagr, get_expected_growth, get_last_4_quarters
 from stock_data import get_ongoing_eps, get_volatility, get_worst_drop, is_usable, roughly_agree
@@ -101,5 +102,25 @@ assert get_summary(companies, scorecard, no_data, pretend_ai(good)) == (good, No
 assert get_summary(companies, scorecard, no_data, pretend_ai(bad, good)) == (good, None)
 assert get_summary(companies, scorecard, no_data, pretend_ai(bad, bad))[0] is None
 assert get_summary(companies, scorecard, no_data, pretend_ai("", "", stop_reason="refusal"))[0] is None
+
+# The AI can only choose an industry from our list
+assert find_product_industry("yoga mats", ["Leisure", "Tobacco"], pretend_ai("Leisure")) == "Leisure"
+assert find_product_industry("zzz", ["Leisure", "Tobacco"], pretend_ai("NONE")) is None
+
+# The sliders move points between Risk and Growth, and the total stays 100
+assert get_fit_weights("Medium", 4) == weights
+assert get_fit_weights("Low", 1) == {"Growth": 10, "Valuation": 30, "Risk": 45, "Return": 15}
+assert get_fit_weights("High", 10) == {"Growth": 50, "Valuation": 30, "Risk": 5, "Return": 15}
+
+# A cautious person matches the calm company. A patient risk-taker matches the fast-growing one.
+companies = {
+    "CALM": {"Revenue growth % a year": 2, "Usual P/E": 15, "Volatility % a year": 15},
+    "FAST": {"Revenue growth % a year": 30, "Usual P/E": 15, "Volatility % a year": 60},
+}
+assert get_top_match(companies, "Low", 1)[0] == "CALM"
+assert get_top_match(companies, "High", 10)[0] == "FAST"
+strengths, worry = explain("FAST", companies, get_fit_weights("High", 10))
+assert strengths == ["**Growth:** sales grew 30% a year, the strongest of the 2."]
+assert worry.startswith("**Risk:** its price swings about 60%")
 
 print("All maths checks passed.")

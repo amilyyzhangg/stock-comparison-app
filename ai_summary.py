@@ -1,6 +1,7 @@
 # Day 15: ask an AI (Claude) for a plain-English summary of the comparison
 # It sends only the numbers we worked out, then checks the numbers in the answer.
 
+import os
 import re
 import tomllib
 from pathlib import Path
@@ -32,6 +33,12 @@ Write under 200 words in short plain paragraphs, with no headings, bold, lists o
 2. One or two sentences on each company: a strength and a worry.
 3. One thing these numbers can't tell you."""
 
+
+product_instructions = """Someone typed a product, brand or type of business into a stock app.
+Reply with the one industry from this list that its makers belong to, copied exactly, and nothing else.
+If nothing fits, or it isn't a product, brand or business, reply NONE.
+
+"""
 
 # Turn the table and scorecard into plain text the AI can read
 def write_facts(results, scorecard, no_data):
@@ -75,27 +82,43 @@ def find_made_up_numbers(summary, facts):
     return made_up
 
 
-# Read the private key from its file. None means it hasn't been added yet.
+# Read the private key: from its file on this computer, or from the website's private settings
+# (Streamlit Cloud passes those on as an "environment variable"). None means it hasn't been added yet.
 def get_key():
     try:
-        key = tomllib.loads(KEY_FILE.read_text()).get("ANTHROPIC_API_KEY", "").strip()
+        key = tomllib.loads(KEY_FILE.read_text()).get("ANTHROPIC_API_KEY", "")
     except (OSError, tomllib.TOMLDecodeError):
-        return None
+        key = os.environ.get("ANTHROPIC_API_KEY", "")
+    key = key.strip()
     return key if key.startswith("sk-ant-") else None
 
 
 # Send one request to Claude and give back its text. None means it didn't finish an answer.
-def ask_claude(client, facts):
+def ask_claude(client, facts, rules=instructions):
     response = client.messages.create(
         model=MODEL,
         max_tokens=4000,                                           # the most it can write, to limit cost
-        system=instructions,
+        system=rules,
         messages=[{"role": "user", "content": facts}],
     )
     if response.stop_reason != "end_turn":                         # it declined, or ran out of room
         return None
     text = "".join(block.text for block in response.content if block.type == "text")
     return text.strip() or None
+
+
+# Which industry makes this product? "yoga mats" -> "Leisure". None means no match, or no AI.
+def find_product_industry(product, industries, client=None):
+    if client is None:
+        key = get_key()
+        if key is None:
+            return None
+        client = anthropic.Anthropic(api_key=key, timeout=30)
+    try:
+        answer = ask_claude(client, product, product_instructions + "\n".join(industries))
+    except anthropic.APIError:
+        return None
+    return answer if answer in industries else None                # only accept a name from our list
 
 
 # Gives (summary, problem). One of them is always None.

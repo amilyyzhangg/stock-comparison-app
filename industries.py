@@ -43,13 +43,8 @@ def find_industries(text):
     if text in everyday_names:
         return [everyday_names[text]]
 
-    # Yahoo groups its industry names by sector, so collect them all in one list
-    all_industries = []
-    for names in EquityQuery("eq", ["sector", "Technology"]).valid_values["industry"].values():
-        all_industries.extend(names)
-
     matches = []
-    for industry in sorted(all_industries):
+    for industry in get_all_industries():
         if text == industry.lower():
             return [industry]                # an exact match wins
         if len(text) > 2 and text in industry.lower():
@@ -57,7 +52,16 @@ def find_industries(text):
     return matches
 
 
-# Tickers of the biggest companies in an industry, largest first
+# Every industry name Yahoo knows
+def get_all_industries():
+    # Yahoo groups its industry names by sector, so collect them all in one list
+    all_industries = []
+    for names in EquityQuery("eq", ["sector", "Technology"]).valid_values["industry"].values():
+        all_industries.extend(names)
+    return sorted(all_industries)
+
+
+# The biggest companies in an industry, largest first: {ticker: name}
 def get_biggest_companies(industry, how_many=5):
     search = EquityQuery("and", [
         EquityQuery("eq", ["industry", industry]),
@@ -65,15 +69,15 @@ def get_biggest_companies(industry, how_many=5):
     ])
     found = yf.screen(search, sortField="intradaymarketcap", sortAsc=False, size=50)["quotes"]
 
-    tickers = []
-    names_seen = []
+    companies = {}
     for company in found:
         ticker = company["symbol"]
-        name = company.get("shortName", ticker).lower()
+        name = company.get("shortName", ticker)
         # Big companies are often listed more than once. Keep one listing each:
         # skip extra foreign listings (5 letters ending in F) and special "preferred" shares.
         is_extra_listing = (len(ticker) == 5 and ticker.endswith("F")) or "-P" in ticker
-        if not is_extra_listing and name not in names_seen:
-            tickers.append(ticker)
-            names_seen.append(name)
-    return tickers[:how_many]
+        if not is_extra_listing and name not in companies.values():
+            companies[ticker] = name
+        if len(companies) == how_many:
+            break
+    return companies

@@ -1,13 +1,18 @@
-# Day 16: the web page
+# Days 16 and 17: the web page
 # Start it with: streamlit run app.py
 # Educational only, not financial advice.
+
+from collections import Counter
+from datetime import date
 
 import altair as alt
 import pandas as pd
 import streamlit as st
+from yfinance.exceptions import YFRateLimitError
 
-from ai_summary import get_summary
-from industries import find_industries, get_biggest_companies
+from ai_summary import find_product_industry, get_summary
+from fit import explain, get_top_match
+from industries import find_industries, get_all_industries, get_biggest_companies
 from scorecard import get_scorecard, weights
 from stock_data import add_pe_vs_rivals, find_ticker, get_company_numbers, get_price_history
 
@@ -35,9 +40,28 @@ groups = {
 line_colors = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"]
 
 
-# "Cache" means remember the answer for an hour, so the page is faster
+HOURS = 6 * 3600                  # 6 hours, in seconds
+AI_LIMIT = 100                    # the most AI answers a day for all visitors together, to protect the credit
+
+
+# One shared counter for everyone using the page. It starts again each day, or if the app restarts.
+@st.cache_resource
+def get_ai_counter():
+    return {"day": None, "used": 0}
+
+
+def use_ai():
+    counter = get_ai_counter()
+    if counter["day"] != date.today():
+        counter.update(day=date.today(), used=0)
+    if counter["used"] >= AI_LIMIT:
+        raise ValueError("the AI has reached its limit for today. Try again tomorrow.")
+    counter["used"] += 1
+
+
+# "Cache" means remember the answer for 6 hours, so the page is faster, Yahoo gets fewer requests,
 # and the same AI summary isn't paid for twice.
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=HOURS, show_spinner=False)
 def load_company(ticker):
     numbers = get_company_numbers(ticker)
     if numbers is None:
@@ -45,22 +69,29 @@ def load_company(ticker):
     return numbers, get_price_history(ticker)
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=HOURS, show_spinner=False)
 def load_summary(results, scorecard, no_data):
+    use_ai()
     summary, problem = get_summary(results, scorecard, no_data)
     if problem:
         raise ValueError(problem)
     return summary
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=HOURS, show_spinner=False)
 def load_ticker(name):
     return find_ticker(name)
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
-def load_industry(industry):
-    return get_biggest_companies(industry)
+@st.cache_data(ttl=HOURS, show_spinner=False)
+def load_industry(industry, how_many=5):
+    return get_biggest_companies(industry, how_many)
+
+
+@st.cache_data(ttl=HOURS, show_spinner=False)
+def load_product_industry(product):
+    use_ai()
+    return find_product_industry(product, get_all_industries())
 
 
 # Two dollar signs on one line look like a maths formula to Streamlit, so mark them as plain text
@@ -68,18 +99,27 @@ def plain(text):
     return text.replace("$", "\\$")
 
 
-# Turn what was typed into tickers. One name on its own means an industry.
+# Turn what was typed into tickers. One name on its own means an industry or a product.
 def get_tickers(names):
     if len(names) == 1:
         industries = find_industries(names[0])
         if len(industries) == 0:
-            st.warning("No industry found with that name. Try another word, or type 2 to 5 companies.")
+            # Not an industry name, so ask the AI which industry makes this product
+            try:
+                industry = load_product_industry(names[0].lower())
+            except ValueError:                   # today's AI limit is used up
+                industry = None
+            industries = [industry] if industry else []
+            if industry:
+                st.caption("That isn't an industry name, so the AI picked the closest one.")
+        if len(industries) == 0:
+            st.warning("Nothing found for that. Try another word, or type 2 to 5 companies.")
             return []
         if len(industries) > 1:
             st.info("Which one do you mean? Type one of these: " + "; ".join(industries))
             return []
         st.write(f"The biggest US-listed companies in **{industries[0]}**:")
-        return load_industry(industries[0])
+        return list(load_industry(industries[0]))
 
     tickers = []
     for name in names:
@@ -91,10 +131,14 @@ def get_tickers(names):
     return tickers
 
 
-# What $100 would have become, starting on the first day every company has a price
-def show_chart(histories):
+# One column of prices per company, starting on the first day they all have a price
+def line_up_prices(histories):
     prices = pd.DataFrame(histories).dropna()
     prices.index = prices.index.tz_localize(None)
+    return prices
+
+
+def show_chart(prices):
     if len(prices) < 2:
         return
     growth = prices / prices.iloc[0] * 100
@@ -140,6 +184,59 @@ def show_numbers(results):
             st.info(plain(numbers["Note"]))
 
 
+# A "fragment" is a piece of the page that updates by itself.
+# Moving a slider redoes only this part, so it's quick and never asks the AI again.
+@st.fragment
+def show_fit(results, prices):
+    st.subheader("What fits me?")
+    st.write("Move the sliders to see which of these companies matches your settings best.")
+    comfort = st.select_slider("How much risk are you comfortable with?", ["Low", "Medium", "High"], "Medium")
+    years = st.slider("How many years would you hold it?", 1, 10, 4)
+    amount = st.slider("How much would you put in?", 100, 10_000, 1_000, step=100, format="$%d")
+
+    top, score, close, fit_weights = get_top_match(results, comfort, years)
+    strengths, worry = explain(top, results, fit_weights)
+    with st.container(border=True):
+        st.markdown(f"**Top match: {results[top]['Company']} ({top})**, {score:.0f} out of 100")
+        st.markdown(plain("\n".join(f"- {text}" for text in strengths)))
+        st.markdown(plain(f"**Watch out:** {worry}"))
+        if close:
+            st.markdown(f"**It's close:** {', '.join(close)} scored within 5 points.")
+        st.caption("Educational only, not financial advice.")
+    if years < 3:
+        st.info("Stocks can drop and take years to recover, so money you need within 3 years is at more risk.")
+
+    parts = ", ".join(f"{part.lower()} {weight}%" for part, weight in fit_weights.items())
+    st.caption(f"With your settings, the score is made of {parts}. "
+               "More risk comfort and more years make growth count more. Less of them makes risk count more.")
+
+    if len(prices) >= 2:
+        worth = prices.iloc[-1] / prices.iloc[0] * amount
+        st.write(plain(f"**${amount:,} put in each stock in {prices.index[0]:%B %Y} would be worth this today:**"))
+        st.table(pd.DataFrame({"Worth today": [f"${value:,.0f}" for value in worth]}, index=worth.index))
+        st.caption("With dividends reinvested. The amount doesn't change the top match, "
+                   "and the past doesn't tell you what happens next.")
+
+
+# Other big companies in the industry that comes up most (or the first company's, if they all differ)
+def show_related(results):
+    industries = Counter(numbers["Industry"] for numbers in results.values() if numbers.get("Industry"))
+    if not industries:
+        return
+    industry = industries.most_common(1)[0][0]
+    try:
+        companies = load_industry(industry, 10)
+    except Exception:
+        return                                   # nice to have, so carry on without it
+    names = [numbers["Company"] for numbers in results.values()]
+    related = [f"- {name} ({ticker})" for ticker, name in companies.items()
+               if ticker not in results and name not in names]
+    if related:
+        st.subheader("Related stocks to look at next")
+        st.write(f"Other big companies in **{industry}**. Type any of them in the box at the top to compare them.")
+        st.markdown(plain("\n".join(related[:5])))
+
+
 def show_comparison(tickers):
     results = {}
     histories = {}
@@ -147,6 +244,8 @@ def show_comparison(tickers):
         try:
             with st.spinner(f"Getting the numbers for {ticker}..."):
                 results[ticker], histories[ticker] = load_company(ticker)
+        except YFRateLimitError:
+            st.warning(f"Skipped {ticker}: Yahoo Finance is getting too many requests. Try again in a few minutes.")
         except Exception:
             st.warning(f"Skipped {ticker}: couldn't get its data. Check the spelling, or try again later.")
     if len(results) < 2:
@@ -168,22 +267,25 @@ def show_comparison(tickers):
         st.info(f"No AI summary this time: {reason}")
 
     show_scorecard(scorecard, no_data)
-    show_chart(histories)
+    prices = line_up_prices(histories)
+    show_chart(prices)
     show_numbers(results)
+    show_fit(results, prices)
+    show_related(results)
 
 
 st.set_page_config(page_title="Stock Comparison", page_icon="📈")
 st.title("Compare stocks in plain English")
-st.write("Made for total beginners. Type 2 to 5 companies, or one industry like *running shoes*.")
+st.write("Made for total beginners. Type 2 to 5 companies, or one product or industry, like *running shoes*.")
 
 with st.form("search"):
-    answer = st.text_input("Companies or industry", "Nike, Adidas, Lululemon", max_chars=200)
+    answer = st.text_input("Companies, a product or an industry", "Nike, Adidas, Lululemon", max_chars=200)
     clicked = st.form_submit_button("Compare", type="primary")
 
 if clicked:
     names = [name.strip() for name in answer.split(",") if name.strip()]
     if len(names) == 0 or len(names) > 5:
-        st.warning("Please type 2 to 5 companies, or one industry.")
+        st.warning("Please type 2 to 5 companies, or one product or industry.")
     else:
         try:
             with st.spinner("Finding the companies..."):
@@ -195,4 +297,5 @@ if clicked:
             show_comparison(tickers)
 
 st.divider()
-st.caption("**Educational only, not financial advice.** Data comes from Yahoo Finance and can be missing or wrong.")
+st.caption("**Educational only, not financial advice.** Data comes from Yahoo Finance. "
+           "It can be missing or wrong, and prices can be a few hours old.")

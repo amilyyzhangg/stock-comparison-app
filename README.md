@@ -9,12 +9,14 @@ I had a hard time getting started with stocks because there's so much jargon. A 
 ## What works now
 
 - Compare 2 to 5 companies by name or ticker (a company's short stock market name, like NKE for Nike)
-- Type an industry, like "running shoes", to compare its five biggest US-listed companies
+- Type a product or industry, like "running shoes", to compare its five biggest US-listed companies
 - See price, 5-year return, 3-year revenue growth, revenue, EPS (profit per share) and P/E (what investors pay for $1 of yearly profit)
 - See how each P/E compares with the other companies, plus PEG (P/E compared with expected growth) and a rough estimated return
 - See how risky each stock has been: how bumpy the past year was, and its worst drop in 5 years
 - Get a scorecard from 0 to 100 that ranks the companies, with the weights shown
 - Use it as a web page that also works on a phone, with a chart of what $100 in each stock would have become
+- Move sliders for risk comfort, years and amount to see which company matches your settings best, and why
+- Find related stocks to look at next
 - Read a short plain-English summary written by AI (Claude), which is checked for numbers that don't match the data
 - Numbers that are missing or don't look right show as "not available" instead of a guess
 
@@ -30,7 +32,6 @@ P/E              16.4    17.0     8.1
 ## What's coming
 
 - A public link, so anyone can use it without installing anything
-- Sliders for how much risk you're comfortable with and how long you'd hold a stock
 - Later: a watchlist that shows how political news and other outside events may be affecting a stock's price
 
 ## Run it yourself
