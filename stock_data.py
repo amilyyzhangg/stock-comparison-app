@@ -280,7 +280,8 @@ def get_company_numbers(ticker):
                                    f"its P/E would be about {price / usual_eps:.1f}. The rivals comparison "
                                    "and PEG use that number.")
 
-    dividend = info.get("dividendYield") or 0              # already a percentage
+    # Yearly dividend per share as a % of today's price (Yahoo's own % uses an older price)
+    dividend = (info.get("dividendRate") or 0) / price * 100
     numbers["Dividend %"] = round(dividend, 1)
     expected = get_expected_growth(company.earnings_estimate)
     if expected is not None:
