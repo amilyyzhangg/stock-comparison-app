@@ -24,7 +24,7 @@ tickers_by_name = {
 labels = ["Company", "Price $", "5-year return %", "Revenue growth % a year", "Growth years",
           "Revenue $B", "EPS $", "P/E", "P/E vs rivals %", "12 months to",
           "Expected EPS growth %", "Analysts", "PEG", "Dividend %", "Estimated return % a year",
-          "Typical daily move %", "Volatility % a year"]
+          "Typical daily move %", "Volatility % a year", "Worst drop in 5 years %", "Worst drop dates"]
 
 # One-time profits we found in company reports that Yahoo doesn't separate out.
 # "quarter" is when it happened, so the note disappears once that quarter is over a year old.
@@ -68,6 +68,15 @@ def get_volatility(prices):
         return None
     daily = daily_changes.std() * 100                        # std = standard deviation
     return daily, daily * 252 ** 0.5                         # ** 0.5 means "square root"
+
+
+# Max drawdown: the worst fall from a high point to a later low point, in %, and when it happened
+def get_worst_drop(prices):
+    highest_so_far = prices.cummax()                         # the highest price up to each day
+    drops = (prices / highest_so_far - 1) * 100              # how far below that high each day was
+    low_date = drops.idxmin()                                # the day with the deepest drop
+    high_date = prices[:low_date].idxmax()                   # the high point before it
+    return drops.min(), f"{high_date:%b %Y} to {low_date:%b %Y}"
 
 
 # How many US dollars one unit of another currency is worth today
@@ -232,10 +241,13 @@ def get_company_numbers(ticker):
     numbers["Company"] = info.get("shortName", ticker)
     numbers["Price $"] = round(price, 2)
 
-    # Only show a 5-year return if the stock has about 5 years of prices
+    # Only show 5-year numbers if the stock has about 5 years of prices
     days_of_history = (prices.index[-1] - prices.index[0]).days
     if days_of_history > 1800:
         numbers["5-year return %"] = round((price / prices.iloc[0] - 1) * 100, 1)
+        worst_drop, drop_dates = get_worst_drop(prices)
+        numbers["Worst drop in 5 years %"] = round(worst_drop, 1)
+        numbers["Worst drop dates"] = drop_dates
 
     volatility = get_volatility(prices)
     if volatility is not None:

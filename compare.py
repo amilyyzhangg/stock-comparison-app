@@ -17,6 +17,7 @@ def show_market_volatility():
     if market is not None:
         print(f"\nFor scale, the S&P 500 (500 big US companies) had volatility of {market[1]:.0f}%.")
         print("Higher means a bumpier ride. It covers the past year and can change.")
+        print("Volatility and worst drop describe the past. Future risk can be different.")
 
 
 # Collect the numbers for every name, then print them as one table

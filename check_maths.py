@@ -4,7 +4,7 @@
 import pandas as pd
 
 from stock_data import add_pe_vs_rivals, get_cagr, get_expected_growth, get_last_4_quarters
-from stock_data import get_ongoing_eps, get_volatility, is_usable, roughly_agree
+from stock_data import get_ongoing_eps, get_volatility, get_worst_drop, is_usable, roughly_agree
 
 # 100 growing 10% a year for 3 years is 133.1
 assert round(get_cagr(start=100, end=133.1, years=3), 4) == 0.10
@@ -46,5 +46,10 @@ for day in range(300):
     swings.append(swings[-1] * (1.01 if day % 2 == 0 else 0.99))
 assert round(get_volatility(pd.Series(swings))[1]) == 16
 assert get_volatility(pd.Series([50.0] * 100)) is None       # not enough history
+
+# The price climbs to 200, falls to 80 (a 60% drop), then recovers. The smaller early dip doesn't count.
+days = pd.to_datetime(["2025-01-02", "2025-02-03", "2025-03-03", "2025-04-01", "2025-05-01"])
+drop, when = get_worst_drop(pd.Series([100.0, 90, 200, 80, 210], index=days))
+assert round(drop) == -60 and when == "Mar 2025 to Apr 2025"
 
 print("All maths checks passed.")
