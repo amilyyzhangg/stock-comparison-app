@@ -3,6 +3,7 @@
 
 import pandas as pd
 
+from ai_summary import find_made_up_numbers, write_facts
 from scorecard import get_scorecard, score_against_others, weights
 from stock_data import add_pe_vs_rivals, get_cagr, get_expected_growth, get_last_4_quarters
 from stock_data import get_ongoing_eps, get_volatility, get_worst_drop, is_usable, roughly_agree
@@ -68,5 +69,19 @@ companies = {
 scorecard, no_data = get_scorecard(companies)
 assert scorecard["A"]["Total"] == 92.5 and scorecard["B"]["Total"] == 7.5
 assert no_data == ["A Return", "B Return"]
+
+# The AI gets every company's facts, and blanks are labelled instead of hidden
+companies = {
+    "A": {"Company": "Alpha", "Revenue growth % a year": -3.2, "Revenue $B": 45.89, "Usual P/E": 77.7},
+    "B": {"Company": "Beta", "Revenue growth % a year": 11.0},
+}
+scorecard, no_data = get_scorecard(companies)
+facts = write_facts(companies, scorecard, no_data)
+assert "Alpha (A)" in facts and "Beta (B)" in facts and "- PEG: not available" in facts
+assert "- Return score: not enough data" in facts and "77.7" not in facts
+
+# Real and rounded numbers pass. Invented ones are caught.
+assert find_made_up_numbers("Sales fell 3.2% to about $46 billion. Beta grew 11.", facts) == []
+assert find_made_up_numbers("Sales were $1,200 billion, up 8.5%.", facts) == ["1200", "8.5"]
 
 print("All maths checks passed.")
