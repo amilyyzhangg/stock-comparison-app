@@ -2,6 +2,8 @@
 
 An app that helps total beginners understand stocks. It compares companies side by side, so you can learn the key terms, see which numbers to watch, and make your own decisions.
 
+**Try it here: https://stock-comparison-for-beginners.streamlit.app**
+
 ## Why I'm building it
 
 I had a hard time getting started with stocks because there's so much jargon. A lot of the biggest apps and websites have useful information, but they're complicated and full of terms that beginners don't know yet. I wanted something that starts where I started: at zero.
@@ -20,7 +22,7 @@ I had a hard time getting started with stocks because there's so much jargon. A 
 - Read a short plain-English summary written by AI (Claude), which is checked for numbers that don't match the data
 - Numbers that are missing or don't look right show as "not available" instead of a guess
 
-It runs on your own computer for now. Here's part of the result for Nike, Adidas and Lululemon on December 17, 2026:
+Here's part of the result for Nike, Adidas and Lululemon on December 17, 2026:
 
 ```text
                   NKE   ADDYY    LULU
@@ -31,7 +33,6 @@ P/E              16.4    17.0     8.1
 
 ## What's coming
 
-- A public link, so anyone can use it without installing anything
 - Later: a watchlist that shows how political news and other outside events may be affecting a stock's price
 
 ## Run it yourself
