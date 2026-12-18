@@ -18,6 +18,7 @@ tickers_by_name = {
     "on running": "ONON",
     "levi's": "LEVI",
     "levis": "LEVI",
+    "coke": "KO",
 }
 
 # The rows of the comparison table, in order

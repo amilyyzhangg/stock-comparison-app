@@ -14,10 +14,11 @@ I had a hard time getting started with stocks because there's so much jargon. A 
 - See how each P/E compares with the other companies, plus PEG (P/E compared with expected growth) and a rough estimated return
 - See how risky each stock has been: how bumpy the past year was, and its worst drop in 5 years
 - Get a scorecard from 0 to 100 that ranks the companies, with the weights shown
+- Use it as a web page that also works on a phone, with a chart of what $100 in each stock would have become
 - Read a short plain-English summary written by AI (Claude), which is checked for numbers that don't match the data
 - Numbers that are missing or don't look right show as "not available" instead of a guess
 
-Right now it runs in the terminal. Here's part of the result for Nike, Adidas and Lululemon on December 17, 2026:
+It runs on your own computer for now. Here's part of the result for Nike, Adidas and Lululemon on December 17, 2026:
 
 ```text
                   NKE   ADDYY    LULU
@@ -28,8 +29,7 @@ P/E              16.4    17.0     8.1
 
 ## What's coming
 
-- A phone-friendly web page with charts
-- Every number explained in plain English
+- A public link, so anyone can use it without installing anything
 - Sliders for how much risk you're comfortable with and how long you'd hold a stock
 - Later: a watchlist that shows how political news and other outside events may be affecting a stock's price
 
@@ -39,8 +39,10 @@ You need Python 3.11 or newer.
 
 ```bash
 pip install -r requirements.txt
-python compare.py
+streamlit run app.py
 ```
+
+To use the terminal version instead, run `python compare.py`.
 
 The AI summary is optional. To turn it on, put your own Claude API key in `.streamlit/secrets.toml`:
 

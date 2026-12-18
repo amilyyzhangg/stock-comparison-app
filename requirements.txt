@@ -1,3 +1,4 @@
 pandas>=3.1
 yfinance>=1.9
 anthropic>=2.22
+streamlit>=1.68
