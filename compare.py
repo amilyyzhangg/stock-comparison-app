@@ -20,7 +20,8 @@ def compare(names):
                 if numbers is not None:
                     results[ticker] = numbers
         except Exception:      # for example, the internet drops out
-            print(f"Skipping {name}: couldn't get its data. Check your internet and try again.")
+            print(f"Skipping {name}: something went wrong getting its data. "
+                  "Check your internet, or try another company.")
 
     if len(results) < 2:
         print("Not enough companies to compare. Please try again.")

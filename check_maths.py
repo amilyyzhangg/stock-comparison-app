@@ -1,0 +1,42 @@
+# Checks the app's maths using made-up numbers with known answers. No internet needed.
+# If a result is wrong, "assert" stops the script and shows which line failed.
+
+import pandas as pd
+
+from stock_data import add_pe_vs_rivals, get_cagr, get_expected_growth, get_last_4_quarters
+from stock_data import get_ongoing_eps, is_usable, roughly_agree
+
+# 100 growing 10% a year for 3 years is 133.1
+assert round(get_cagr(start=100, end=133.1, years=3), 4) == 0.10
+assert get_cagr(start=100, end=50, years=1) == -0.5
+
+# Four quarters in a row are accepted. A missing quarter isn't.
+dates = pd.to_datetime(["2026-09-30", "2026-06-30", "2026-03-31", "2025-12-31", "2025-09-30"])
+statement = pd.DataFrame([[10.0] * 5, [1.0] * 5], index=["Total Revenue", "Diluted EPS"], columns=dates)
+assert get_last_4_quarters(statement).loc["Total Revenue"].sum() == 40
+assert get_last_4_quarters(statement.drop(columns=dates[1])) is None
+
+# A split-off business that lost 150 turns a profit of 50 into a loss of 100. Take it out again.
+statement.loc["Net Income Common Stockholders"] = [-100.0, 50, 50, 50, 50]
+statement.loc["Net Income Discontinuous Operations"] = [-150.0, 0, 0, 0, 0]
+statement.loc["Diluted EPS"] = [-2.0, 1, 1, 1, 1]
+assert get_ongoing_eps(statement, get_last_4_quarters(statement)).sum() == 4
+
+# A forecast going from $2.00 to $2.20 per share is 10% growth
+forecast = pd.DataFrame({"low": [1, 1], "avg": [2, 2.2], "high": [3, 3], "numberOfAnalysts": [9, 8]}, index=["0y", "+1y"])
+growth, analysts = get_expected_growth(forecast)
+assert round(growth, 4) == 10 and analysts == 8
+assert get_expected_growth(pd.DataFrame()) is None
+
+# Only moderate growth from at least 5 analysts is usable
+assert is_usable(10, 5)
+assert not is_usable(10, 4) and not is_usable(25, 30) and not is_usable(-5, 30)
+
+# 20 is double the middle of 8 and 12
+companies = {"A": {"Usual P/E": 20}, "B": {"Usual P/E": 8}, "C": {"Usual P/E": 12}, "D": {}}
+add_pe_vs_rivals(companies)
+assert companies["A"]["P/E vs rivals %"] == 100 and "P/E vs rivals %" not in companies["D"]
+
+assert roughly_agree(100, 110) and not roughly_agree(100, 500)
+
+print("All maths checks passed.")

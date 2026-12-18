@@ -2,6 +2,7 @@
 # The other files borrow from here, so a fix in this file fixes them all.
 
 import logging
+from datetime import UTC, date, datetime
 from statistics import median
 
 import yfinance as yf
@@ -15,6 +16,8 @@ tickers_by_name = {
     "puma": "PUMSY",
     "on": "ONON",
     "on running": "ONON",
+    "levi's": "LEVI",
+    "levis": "LEVI",
 }
 
 # The rows of the comparison table, in order
@@ -35,13 +38,20 @@ us_markets = ["NYQ", "NMS", "NGM", "NCM", "ASE", "OQX", "OQB", "PNK"]
 # Turn what someone typed into a ticker: "Nike" -> "NKE"
 def find_ticker(text):
     text = text.strip()
-    if text.isupper():                       # all capitals, like LULU: already a ticker
-        return text
-    if text.lower() in tickers_by_name:
+    all_capitals = text.isupper()            # probably a ticker, like LULU
+    if not all_capitals and text.lower() in tickers_by_name:
         return tickers_by_name[text.lower()]
-    for match in yf.Search(text, news_count=0).quotes:
+
+    matches = yf.Search(text, news_count=0).quotes
+    if all_capitals and text in [match["symbol"] for match in matches]:
+        return text
+    for match in matches:
         if match.get("quoteType") == "EQUITY" and match.get("exchange") in us_markets:
-            return match["symbol"]
+            # For capitals, only accept a company whose name has that word: NIKE -> Nike, Inc.
+            if not all_capitals or text.lower() in match.get("shortname", "").lower():
+                return match["symbol"]
+    if all_capitals:
+        return text                          # search found nothing, so try it as a ticker
     return None                              # None means "nothing found"
 
 
@@ -54,7 +64,10 @@ def get_price_history(ticker, period="5y"):
 def get_dollar_rate(currency):
     if currency == "USD":
         return 1
-    return get_price_history(f"{currency}USD=X", "5d").iloc[-1]
+    rates = get_price_history(f"{currency}USD=X", "5d")
+    if rates.empty:
+        return None
+    return rates.iloc[-1]
 
 
 # Find the newest 4 quarters (one full year) that have both revenue and EPS
@@ -100,14 +113,49 @@ def get_ongoing_eps(statement, quarters):
         return eps
     profit = statement.loc[lines[0], quarters.columns]
     discontinued = statement.loc[lines[1], quarters.columns].fillna(0)
-    ongoing_share = ((profit - discontinued) / profit).fillna(1)   # 1 means nothing to take out
-    return eps * ongoing_share
+    ongoing_share = (profit - discontinued) / profit.where(profit != 0)   # never divide by 0
+    return eps * ongoing_share.fillna(1)                   # 1 means nothing to take out
 
 
-# The one-time profit per share inside the 12 months we used (0 if there is none)
-def get_one_time_eps(ticker, quarters):
+# True if two versions of the same number are within about 30% of each other
+def roughly_agree(ours, yahoos):
+    if yahoos is None:
+        return True                        # nothing to compare with
+    return abs(ours - yahoos) <= 0.3 * abs(yahoos)
+
+
+# Revenue and EPS for the last 12 months in US dollars, and the date they run to.
+# Gives None if the numbers are missing or don't look right.
+def get_last_year(info, statement):
+    currency = info.get("financialCurrency")
+    total_revenue, total_eps = info.get("totalRevenue"), info.get("trailingEps")
+    quarters = get_last_4_quarters(statement)
+
+    if quarters is not None and currency:
+        rate = get_dollar_rate(currency)
+        if rate is None:
+            return None
+        revenue = quarters.loc["Total Revenue"].sum()
+        eps = get_ongoing_eps(statement, quarters).sum() * rate
+        # Check against Yahoo's own totals. A big gap means a currency mix-up or bad data.
+        if not roughly_agree(revenue, total_revenue) or not roughly_agree(eps, total_eps):
+            return None
+        return revenue * rate, eps, quarters.columns[0].date()
+
+    # A quarter is missing, so use Yahoo's totals. Only for companies that report in dollars,
+    # because Yahoo's exchange rates can be out of date.
+    if currency == "USD" and total_revenue and total_eps and info.get("mostRecentQuarter"):
+        return total_revenue, total_eps, datetime.fromtimestamp(info["mostRecentQuarter"], UTC).date()
+    return None
+
+
+# The one-time profit per share inside the 12 months up to end_date (0 if there is none)
+def get_one_time_eps(ticker, end_date):
     item = one_time_profits.get(ticker)
-    if item is None or item["quarter"] not in [str(date.date()) for date in quarters.columns]:
+    if item is None:
+        return 0
+    days_ago = (end_date - date.fromisoformat(item["quarter"])).days
+    if days_ago < 0 or days_ago > 300:
         return 0
     return item["eps"]
 
@@ -143,16 +191,17 @@ def get_estimated_return(dividend, growth):
     return dividend + growth
 
 
-# Compare each P/E with the middle P/E (the median) of the other companies
+# Compare each P/E with the middle P/E (the median) of the other companies.
+# Uses the P/E without one-time profits, so the comparison is fair.
 def add_pe_vs_rivals(results):
     for ticker, numbers in results.items():
         rival_pes = []
         for other, other_numbers in results.items():
-            if other != ticker and "P/E" in other_numbers:
-                rival_pes.append(other_numbers["P/E"])
-        if "P/E" in numbers and rival_pes:
+            if other != ticker and "Usual P/E" in other_numbers:
+                rival_pes.append(other_numbers["Usual P/E"])
+        if "Usual P/E" in numbers and rival_pes:
             middle = median(rival_pes)
-            numbers["P/E vs rivals %"] = round((numbers["P/E"] / middle - 1) * 100)
+            numbers["P/E vs rivals %"] = round((numbers["Usual P/E"] / middle - 1) * 100)
 
 
 # Collect one company's numbers in a dictionary: label -> value
@@ -169,7 +218,6 @@ def get_company_numbers(ticker):
         return None
 
     price = prices.iloc[-1]
-    usual_pe = None
     numbers = {}
     numbers["Company"] = info.get("shortName", ticker)
     numbers["Price $"] = round(price, 2)
@@ -185,28 +233,25 @@ def get_company_numbers(ticker):
         numbers["Revenue growth % a year"] = round(revenue_growth[0] * 100, 1)
         numbers["Growth years"] = revenue_growth[1]
 
-    statement = company.quarterly_income_stmt
-    quarters = get_last_4_quarters(statement)
-    currency = info.get("financialCurrency")
-    if quarters is not None and currency:
-        rate = get_dollar_rate(currency)
-        revenue = quarters.loc["Total Revenue"].sum() * rate
-        eps = get_ongoing_eps(statement, quarters).sum() * rate
+    last_year = get_last_year(info, company.quarterly_income_stmt)
+    if last_year is not None:
+        revenue, eps, end_date = last_year
         numbers["Revenue $B"] = round(revenue / 1_000_000_000, 2)
         numbers["EPS $"] = round(eps, 2)
+        numbers["12 months to"] = str(end_date)
         if eps > 0:                                # no P/E for a company losing money
             numbers["P/E"] = round(price / eps, 1)
-        numbers["12 months to"] = str(quarters.columns[0].date())
 
-        # Leave out any one-time profit before working out the PEG
-        one_time = get_one_time_eps(ticker, quarters)
+        # "Usual P/E" leaves out one-time profits. It's used for the rivals comparison and PEG.
+        one_time = get_one_time_eps(ticker, end_date)
         usual_eps = eps - one_time
-        if one_time > 0 and usual_eps > 0:
-            reason = one_time_profits[ticker]["reason"]
-            numbers["Note"] = (f"{ticker}'s EPS includes a one-time ${one_time} from {reason}. "
-                               f"Without it, its P/E would be about {price / usual_eps:.1f}.")
         if usual_eps > 0:
-            usual_pe = price / usual_eps
+            numbers["Usual P/E"] = price / usual_eps
+            if one_time > 0:
+                reason = one_time_profits[ticker]["reason"]
+                numbers["Note"] = (f"{ticker}'s EPS includes a one-time ${one_time} from {reason}. Without it, "
+                                   f"its P/E would be about {price / usual_eps:.1f}. The rivals comparison "
+                                   "and PEG use that number.")
 
     dividend = info.get("dividendYield") or 0              # already a percentage
     numbers["Dividend %"] = round(dividend, 1)
@@ -217,6 +262,6 @@ def get_company_numbers(ticker):
         numbers["Analysts"] = analysts
         if is_usable(growth, analysts):
             numbers["Estimated return % a year"] = round(get_estimated_return(dividend, growth), 1)
-            if usual_pe is not None:
-                numbers["PEG"] = round(get_peg(usual_pe, growth), 1)
+            if "Usual P/E" in numbers:
+                numbers["PEG"] = round(get_peg(numbers["Usual P/E"], growth), 1)
     return numbers

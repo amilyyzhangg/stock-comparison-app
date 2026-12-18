@@ -10,7 +10,9 @@ I had a hard time getting started with stocks because there's so much jargon. A 
 
 - Compare 2 to 5 companies by name or ticker (a company's short stock market name, like NKE for Nike)
 - Type an industry, like "running shoes", to compare its five biggest US-listed companies
-- See price, 5-year return, revenue, EPS (profit per share) and P/E (what investors pay for $1 of yearly profit)
+- See price, 5-year return, 3-year revenue growth, revenue, EPS (profit per share) and P/E (what investors pay for $1 of yearly profit)
+- See how each P/E compares with the other companies, plus PEG (P/E compared with expected growth) and a rough estimated return
+- Numbers that are missing or don't look right show as "not available" instead of a guess
 
 Right now it runs in the terminal. Here's part of the result for Nike, Adidas and Lululemon on December 17, 2026:
 
