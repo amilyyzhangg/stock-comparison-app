@@ -70,7 +70,11 @@ def find_ticker(text):
 # Yahoo cuts short names off at about 30 letters, so use its long name for those
 def get_full_name(info, ticker):
     name = info.get("shortName") or ticker
-    return info.get("longName") or name if len(name) >= 29 else name
+    if len(name) >= 29:
+        name = info.get("longName") or name
+    if "(" in name and ")" not in name:              # cut off inside a bracket, like "Inc. (T"
+        name = name.split("(")[0].strip()
+    return name
 
 
 # "Nike, Inc." -> "Nike", so tables and charts are easy to read

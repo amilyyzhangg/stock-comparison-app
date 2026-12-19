@@ -8,7 +8,7 @@ import pandas as pd
 from ai_summary import find_brand_owner, find_made_up_numbers, find_product_industry, get_summary, write_facts
 from fit import explain, get_fit_weights, get_top_match
 from scorecard import get_scorecard, score_against_others, weights
-from stock_data import add_pe_vs_rivals, get_cagr, get_expected_growth, get_last_4_quarters, get_short_name
+from stock_data import get_full_name, add_pe_vs_rivals, get_cagr, get_expected_growth, get_last_4_quarters, get_short_name
 from stock_data import get_ongoing_eps, get_volatility, get_worst_drop, is_usable, roughly_agree
 
 # 100 growing 10% a year for 3 years is 133.1
@@ -129,6 +129,7 @@ assert find_brand_owner("zzz", pretend_ai("NONE")) is None
 
 # Company names are shortened, but never to almost nothing
 assert get_short_name("Nike, Inc.") == "Nike" and get_short_name("Coca-Cola Company (The)") == "Coca-Cola"
+assert get_full_name({"shortName": "Estee Lauder Companies, Inc. (T"}, "EL") == "Estee Lauder Companies, Inc."
 assert get_short_name("The Estée Lauder Companies Inc.") == "Estée Lauder Companies"
 assert get_short_name("Levi Strauss & Co") == "Levi Strauss" and get_short_name("On Holding AG") == "On Holding"
 
