@@ -11,6 +11,7 @@ I had a hard time getting started with stocks because there's so much jargon. A 
 ## What works now
 
 - Compare 2 to 5 companies by name or ticker (a company's short stock market name, like NKE for Nike)
+- Type a brand, like Instagram, and the app finds the company that owns it
 - Type a product or industry, like "running shoes", to compare its five biggest US-listed companies
 - See price, 5-year return, 3-year revenue growth, revenue, EPS (profit per share) and P/E (what investors pay for $1 of yearly profit)
 - See how each P/E compares with the other companies, plus PEG (P/E compared with expected growth) and a rough estimated return

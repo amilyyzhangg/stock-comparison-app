@@ -40,6 +40,10 @@ If nothing fits, or it isn't a product, brand or business, reply NONE.
 
 """
 
+brand_instructions = """Someone typed a brand into a stock app.
+Reply with only the name of the stock market listed company that owns it today, such as "Meta Platforms" for Instagram.
+If it isn't a brand you know, or its owner isn't listed on a stock market, reply NONE."""
+
 # Turn the table and scorecard into plain text the AI can read
 def write_facts(results, scorecard, no_data):
     lines = []
@@ -114,11 +118,21 @@ def find_product_industry(product, industries, client=None):
         if key is None:
             return None
         client = anthropic.Anthropic(api_key=key, timeout=30)
-    try:
-        answer = ask_claude(client, product, product_instructions + "\n".join(industries))
-    except anthropic.APIError:
-        return None
+    answer = ask_claude(client, product, product_instructions + "\n".join(industries))
     return answer if answer in industries else None                # only accept a name from our list
+
+
+# Which listed company owns this brand? "Instagram" -> "Meta Platforms". None means no match, or no AI.
+def find_brand_owner(brand, client=None):
+    if client is None:
+        key = get_key()
+        if key is None:
+            return None
+        client = anthropic.Anthropic(api_key=key, timeout=30)
+    answer = ask_claude(client, brand, brand_instructions)
+    if answer is None or answer.upper().startswith("NONE") or len(answer) > 60:
+        return None
+    return answer
 
 
 # Gives (summary, problem). One of them is always None.

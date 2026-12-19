@@ -2,6 +2,7 @@
 # Start it with: streamlit run app.py
 # Educational only, not financial advice.
 
+import time
 from collections import Counter
 from datetime import date
 
@@ -10,11 +11,11 @@ import pandas as pd
 import streamlit as st
 from yfinance.exceptions import YFRateLimitError
 
-from ai_summary import find_product_industry, get_summary
+from ai_summary import find_brand_owner, find_product_industry, get_summary
 from fit import explain, get_top_match
 from industries import find_industries, get_all_industries, get_biggest_companies
 from scorecard import get_scorecard, weights
-from stock_data import add_pe_vs_rivals, find_ticker, get_company_numbers, get_price_history
+from stock_data import add_pe_vs_rivals, find_ticker, get_company_numbers, get_price_history, get_short_name
 
 # The table is split into small groups, each with a plain-English explanation
 groups = {
@@ -59,6 +60,15 @@ def use_ai():
     counter["used"] += 1
 
 
+# Yahoo sometimes fails for a moment, so wait 2 seconds and try once more
+def try_twice(function, *inputs):
+    try:
+        return function(*inputs)
+    except Exception:
+        time.sleep(2)
+        return function(*inputs)
+
+
 # "Cache" means remember the answer for 6 hours, so the page is faster, Yahoo gets fewer requests,
 # and the same AI summary isn't paid for twice.
 @st.cache_data(ttl=HOURS, show_spinner=False)
@@ -80,18 +90,26 @@ def load_summary(results, scorecard, no_data):
 
 @st.cache_data(ttl=HOURS, show_spinner=False)
 def load_ticker(name):
-    return find_ticker(name)
+    return try_twice(find_ticker, name)
 
 
 @st.cache_data(ttl=HOURS, show_spinner=False)
 def load_industry(industry, how_many=5):
-    return get_biggest_companies(industry, how_many)
+    return try_twice(get_biggest_companies, industry, how_many)
 
 
 @st.cache_data(ttl=HOURS, show_spinner=False)
 def load_product_industry(product):
     use_ai()
     return find_product_industry(product, get_all_industries())
+
+
+# A brand like Instagram isn't a listed company, so look for the company that owns it
+@st.cache_data(ttl=HOURS, show_spinner=False)
+def load_brand(brand):
+    use_ai()
+    owner = find_brand_owner(brand)
+    return (owner, try_twice(find_ticker, owner)) if owner else (None, None)
 
 
 # Two dollar signs on one line look like a maths formula to Streamlit, so mark them as plain text
@@ -107,7 +125,7 @@ def get_tickers(names):
             # Not an industry name, so ask the AI which industry makes this product
             try:
                 industry = load_product_industry(names[0].lower())
-            except ValueError:                   # today's AI limit is used up
+            except Exception:                    # the AI is down, or today's limit is used up
                 industry = None
             industries = [industry] if industry else []
             if industry:
@@ -125,6 +143,13 @@ def get_tickers(names):
     for name in names:
         ticker = load_ticker(name)
         if ticker is None:
+            try:
+                owner, ticker = load_brand(name.lower())
+            except Exception:                    # the AI is down, or today's limit is used up
+                ticker = None
+            if ticker:
+                st.caption(plain(f"{name} isn't a listed company itself. The AI matched it to its owner, {owner}."))
+        if ticker is None:
             st.warning(plain(f"Skipped {name}: no US-listed company found with that name."))
         elif ticker not in tickers:
             tickers.append(ticker)
@@ -138,10 +163,10 @@ def line_up_prices(histories):
     return prices
 
 
-def show_chart(prices):
+def show_chart(prices, names):
     if len(prices) < 2:
         return
-    growth = prices / prices.iloc[0] * 100
+    growth = (prices / prices.iloc[0] * 100).rename(columns=names)
     st.subheader("What $100 would have become")
     st.caption(plain(f"If you had put $100 in each stock in {prices.index[0]:%B %Y}, with dividends reinvested. "
                      "The past doesn't tell you what happens next."))
@@ -149,32 +174,33 @@ def show_chart(prices):
     # The chart wants one row per company per day, so "melt" turns the wide table into a long one
     growth.index.name = "Date"
     rows = growth.round(2).reset_index().melt("Date", var_name="Company", value_name="Value")
-    tickers = list(growth.columns)
-    colors = alt.Scale(domain=tickers, range=line_colors[:len(tickers)])
+    companies = list(growth.columns)
+    colors = alt.Scale(domain=companies, range=line_colors[:len(companies)])
     chart = alt.Chart(rows).mark_line(strokeWidth=2).encode(
         x=alt.X("Date:T", title=None),
         y=alt.Y("Value:Q", title="Value in dollars"),
-        color=alt.Color("Company:N", scale=colors, legend=alt.Legend(orient="bottom", columns=3, title=None)),
+        color=alt.Color("Company:N", scale=colors, legend=alt.Legend(orient="bottom", columns=2, title=None)),
         tooltip=["Company:N", "Date:T", alt.Tooltip("Value:Q", format="$.2f")],
     )
     st.altair_chart(chart, width="stretch")
 
 
-def show_scorecard(scorecard, no_data):
+def show_scorecard(scorecard, no_data, names):
     st.subheader("Scorecard")
     table = pd.DataFrame(scorecard).T.sort_values("Total", ascending=False).round().astype(int)
-    st.table(table[["Total"] + list(weights)])
+    st.table(table[["Total"] + list(weights)].rename(index=names))
     parts = ", ".join(f"{part.lower()} {weight}%" for part, weight in weights.items())
     st.caption(f"Scores go from 0 to 100 and only compare these companies with each other. "
                f"The total is made of {parts}. A high risk score means a calmer stock. "
                "A high score isn't a reason to buy by itself.")
     if no_data:
+        no_data = [f"{names[item.split()[0]]} {item.split()[1]}" for item in no_data]     # "ADDYY Return"
         st.caption("Not enough data, so given a neutral 50: " + ", ".join(no_data))
 
 
-def show_numbers(results):
+def show_numbers(results, names):
     st.subheader("The numbers")
-    table = pd.DataFrame(results).astype(object).fillna("not available").astype(str)
+    table = pd.DataFrame(results).rename(columns=names).astype(object).fillna("not available").astype(str)
     for title, (explanation, rows) in groups.items():
         with st.expander(title, expanded=True):
             st.caption(plain(explanation))
@@ -187,7 +213,7 @@ def show_numbers(results):
 # A "fragment" is a piece of the page that updates by itself.
 # Moving a slider redoes only this part, so it's quick and never asks the AI again.
 @st.fragment
-def show_fit(results, prices):
+def show_fit(results, prices, names):
     st.subheader("What fits me?")
     st.write("Move the sliders to see which of these companies matches your settings best.")
     comfort = st.select_slider("How much risk are you comfortable with?", ["Low", "Medium", "High"], "Medium")
@@ -201,7 +227,7 @@ def show_fit(results, prices):
         st.markdown(plain("\n".join(f"- {text}" for text in strengths)))
         st.markdown(plain(f"**Watch out:** {worry}"))
         if close:
-            st.markdown(f"**It's close:** {', '.join(close)} scored within 5 points.")
+            st.markdown(f"**It's close:** {', '.join(names[ticker] for ticker in close)} scored within 5 points.")
         st.caption("Educational only, not financial advice.")
     if years < 3:
         st.info("Stocks can drop and take years to recover, so money you need within 3 years is at more risk.")
@@ -213,7 +239,7 @@ def show_fit(results, prices):
     if len(prices) >= 2:
         worth = prices.iloc[-1] / prices.iloc[0] * amount
         st.write(plain(f"**${amount:,} put in each stock in {prices.index[0]:%B %Y} would be worth this today:**"))
-        st.table(pd.DataFrame({"Worth today": [f"${value:,.0f}" for value in worth]}, index=worth.index))
+        st.table(pd.DataFrame({"Worth today": [f"${value:,.0f}" for value in worth]}, index=worth.rename(names).index))
         st.caption("With dividends reinvested. The amount doesn't change the top match, "
                    "and the past doesn't tell you what happens next.")
 
@@ -243,7 +269,7 @@ def show_comparison(tickers):
     for ticker in tickers:
         try:
             with st.spinner(f"Getting the numbers for {ticker}..."):
-                results[ticker], histories[ticker] = load_company(ticker)
+                results[ticker], histories[ticker] = try_twice(load_company, ticker)
         except YFRateLimitError:
             st.warning(f"Skipped {ticker}: Yahoo Finance is getting too many requests. Try again in a few minutes.")
         except Exception:
@@ -266,11 +292,14 @@ def show_comparison(tickers):
         reason = str(problem) if isinstance(problem, ValueError) else "something went wrong."
         st.info(f"No AI summary this time: {reason}")
 
-    show_scorecard(scorecard, no_data)
+    names = {ticker: get_short_name(numbers["Company"]) for ticker, numbers in results.items()}
+    if len(set(names.values())) < len(names):        # two with the same name, so show tickers instead
+        names = {ticker: ticker for ticker in results}
+    show_scorecard(scorecard, no_data, names)
     prices = line_up_prices(histories)
-    show_chart(prices)
-    show_numbers(results)
-    show_fit(results, prices)
+    show_chart(prices, names)
+    show_numbers(results, names)
+    show_fit(results, prices, names)
     show_related(results)
 
 

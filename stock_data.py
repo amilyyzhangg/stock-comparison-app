@@ -4,6 +4,7 @@
 import logging
 from datetime import UTC, date, datetime
 from statistics import median
+from unicodedata import normalize
 
 import yfinance as yf
 
@@ -19,7 +20,13 @@ tickers_by_name = {
     "levi's": "LEVI",
     "levis": "LEVI",
     "coke": "KO",
+    "zara": "IDEXY",
+    "inditex": "IDEXY",
 }
+
+# Endings that make company names long without saying much
+name_endings = {"inc", "corp", "corporation", "company", "co", "ltd", "limited", "plc", "ag", "se", "sa", "nv",
+                "spa", "adr", "holdings", "holding", "group", "incorporated", "&"}
 
 # The rows of the comparison table, in order
 labels = ["Company", "Price $", "5-year return %", "Revenue growth % a year", "Growth years",
@@ -39,7 +46,10 @@ us_markets = ["NYQ", "NMS", "NGM", "NCM", "ASE", "OQX", "OQB", "PNK"]
 
 # Turn what someone typed into a ticker: "Nike" -> "NKE"
 def find_ticker(text):
-    text = text.strip()
+    # Yahoo's search can't read accents, so "Moët" becomes "Moet"
+    text = normalize("NFKD", text.strip()).encode("ascii", "ignore").decode()
+    if not text:                             # for example, a name in Chinese characters
+        return None
     all_capitals = text.isupper()            # probably a ticker, like LULU
     if not all_capitals and text.lower() in tickers_by_name:
         return tickers_by_name[text.lower()]
@@ -55,6 +65,16 @@ def find_ticker(text):
     if all_capitals:
         return text                          # search found nothing, so try it as a ticker
     return None                              # None means "nothing found"
+
+
+# "Nike, Inc." -> "Nike", so tables and charts are easy to read
+def get_short_name(name):
+    words = name.replace("(The)", "").replace(",", "").split()
+    while len(words) > 1 and words[-1].lower().replace(".", "") in name_endings:
+        if len(" ".join(words[:-1])) < 3:        # keep "On Holding", because "On" looks like a mistake
+            break
+        words.pop()
+    return " ".join(words)
 
 
 # Daily closing prices, oldest first. Adjusted for dividends and stock splits.

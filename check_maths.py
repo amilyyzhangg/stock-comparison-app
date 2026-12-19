@@ -5,10 +5,10 @@ from types import SimpleNamespace
 
 import pandas as pd
 
-from ai_summary import find_made_up_numbers, find_product_industry, get_summary, write_facts
+from ai_summary import find_brand_owner, find_made_up_numbers, find_product_industry, get_summary, write_facts
 from fit import explain, get_fit_weights, get_top_match
 from scorecard import get_scorecard, score_against_others, weights
-from stock_data import add_pe_vs_rivals, get_cagr, get_expected_growth, get_last_4_quarters
+from stock_data import add_pe_vs_rivals, get_cagr, get_expected_growth, get_last_4_quarters, get_short_name
 from stock_data import get_ongoing_eps, get_volatility, get_worst_drop, is_usable, roughly_agree
 
 # 100 growing 10% a year for 3 years is 133.1
@@ -122,5 +122,13 @@ assert get_top_match(companies, "High", 10)[0] == "FAST"
 strengths, worry = explain("FAST", companies, get_fit_weights("High", 10))
 assert strengths == ["**Growth:** sales grew 30% a year, the strongest of the 2."]
 assert worry.startswith("**Risk:** its price swings about 60%")
+
+# Brands lead to their owner, or to nothing
+assert find_brand_owner("instagram", pretend_ai("Meta Platforms")) == "Meta Platforms"
+assert find_brand_owner("zzz", pretend_ai("NONE")) is None
+
+# Company names are shortened, but never to almost nothing
+assert get_short_name("Nike, Inc.") == "Nike" and get_short_name("Coca-Cola Company (The)") == "Coca-Cola"
+assert get_short_name("Levi Strauss & Co") == "Levi Strauss" and get_short_name("On Holding AG") == "On Holding"
 
 print("All maths checks passed.")
