@@ -129,6 +129,7 @@ assert find_brand_owner("zzz", pretend_ai("NONE")) is None
 
 # Company names are shortened, but never to almost nothing
 assert get_short_name("Nike, Inc.") == "Nike" and get_short_name("Coca-Cola Company (The)") == "Coca-Cola"
+assert get_short_name("The Estée Lauder Companies Inc.") == "Estée Lauder Companies"
 assert get_short_name("Levi Strauss & Co") == "Levi Strauss" and get_short_name("On Holding AG") == "On Holding"
 
 print("All maths checks passed.")

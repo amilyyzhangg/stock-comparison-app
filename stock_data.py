@@ -26,7 +26,7 @@ tickers_by_name = {
 
 # Endings that make company names long without saying much
 name_endings = {"inc", "corp", "corporation", "company", "co", "ltd", "limited", "plc", "ag", "se", "sa", "nv",
-                "spa", "adr", "holdings", "holding", "group", "incorporated", "&"}
+                "spa", "ab", "(publ)", "adr", "holdings", "holding", "group", "incorporated", "&"}
 
 # The rows of the comparison table, in order
 labels = ["Company", "Price $", "5-year return %", "Revenue growth % a year", "Growth years",
@@ -67,9 +67,15 @@ def find_ticker(text):
     return None                              # None means "nothing found"
 
 
+# Yahoo cuts short names off at about 30 letters, so use its long name for those
+def get_full_name(info, ticker):
+    name = info.get("shortName") or ticker
+    return info.get("longName") or name if len(name) >= 29 else name
+
+
 # "Nike, Inc." -> "Nike", so tables and charts are easy to read
 def get_short_name(name):
-    words = name.replace("(The)", "").replace(",", "").split()
+    words = name.replace("(The)", "").replace(",", "").removeprefix("The ").split()
     while len(words) > 1 and words[-1].lower().replace(".", "") in name_endings:
         if len(" ".join(words[:-1])) < 3:        # keep "On Holding", because "On" looks like a mistake
             break
@@ -259,7 +265,7 @@ def get_company_numbers(ticker):
 
     price = prices.iloc[-1]
     numbers = {}
-    numbers["Company"] = info.get("shortName", ticker)
+    numbers["Company"] = get_full_name(info, ticker)
     numbers["Price $"] = round(price, 2)
     # Yahoo writes the same industry two ways: "Banks - Regional" and "Banks—Regional"
     numbers["Industry"] = (info.get("industry") or "").replace(" - ", "—")

@@ -3,7 +3,7 @@
 import yfinance as yf
 from yfinance import EquityQuery
 
-from stock_data import us_markets
+from stock_data import get_full_name, us_markets
 
 # Everyday words -> Yahoo's official industry name
 everyday_names = {
@@ -72,7 +72,7 @@ def get_biggest_companies(industry, how_many=5):
     companies = {}
     for company in found:
         ticker = company["symbol"]
-        name = company.get("shortName", ticker)
+        name = get_full_name(company, ticker)
         # Big companies are often listed more than once. Keep one listing each:
         # skip extra foreign listings (5 letters ending in F) and special "preferred" shares.
         is_extra_listing = (len(ticker) == 5 and ticker.endswith("F")) or "-P" in ticker

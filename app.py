@@ -304,6 +304,8 @@ def show_comparison(tickers):
 
 
 st.set_page_config(page_title="Stock Comparison", page_icon="📈")
+# Hide Streamlit's small hint inside the search box, because it covers long text on a phone
+st.html("<style>[data-testid='InputInstructions'] {display: none}</style>")
 st.title("Compare stocks in plain English")
 st.write("Made for total beginners. Type 2 to 5 companies, or one product or industry, like *running shoes*.")
 

@@ -26,7 +26,7 @@ Rules:
 - Expected growth and estimated return are analysts' guesses, so call them that.
 - A low P/E isn't a strength on its own when profit is expected to fall. Say it can be a warning.
 - If a company has a Note, mention it in a few words.
-- Say "fell 5%", not "grew -5%".
+- Say "fell 5%", not "grew -5%" or "a drop of -5%".
 
 Write under 200 words in short plain paragraphs, with no headings, bold, lists or tables:
 1. One sentence on the main difference between the companies.
@@ -50,8 +50,11 @@ def write_facts(results, scorecard, no_data):
     for ticker, numbers in results.items():
         lines.append(f"{numbers.get('Company', ticker)} ({ticker})")
         for label in labels:
+            value = numbers.get(label, "not available")
+            if label == "Worst drop in 5 years %" and value != "not available":
+                value = abs(value)                                 # "a drop of 68%", not "a drop of -68%"
             if label != "Company":
-                lines.append(f"- {label}: {numbers.get(label, 'not available')}")
+                lines.append(f"- {label}: {value}")
         if "Note" in numbers:
             lines.append(f"- Note: {numbers['Note']}")
         for part, score in scorecard[ticker].items():
